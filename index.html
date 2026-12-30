@@ -104,7 +104,8 @@ const FILAS=8;                 // partidas por edición
 const FIJAS={1:[2],2:[5]};     // estrellas puestas a mano: partida 1 ELIO, partida 2 JORGE
 const SALA='k7q2mz9x4dvb';
 // shortcut: brokers públicos sin clave, cualquiera con el enlace puede votar; pasar a un backend propio si deja de ser un juego.
-const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io/mqtt'];
+// GUARDAN conserva los votos para el que entre después; RAPIDO solo los pasa en vivo.
+const GUARDAN=['wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'], RAPIDO='wss://broker.emqx.io:8084/mqtt';
 const ORDINAL=['','primera','segunda','tercera','cuarta','quinta','sexta','séptima','octava','novena','décima'];
 const N=JUGADORES.length, K='mierdometro-'+SALA;
 const $=i=>document.getElementById(i);
@@ -148,7 +149,7 @@ function guardar(k,x){
 }
 
 function conectar(url){
-  const c=mqtt.connect(url,{reconnectPeriod:3000,connectTimeout:10000,resubscribe:false});
+  const c=mqtt.connect(url,{reconnectPeriod:3000,connectTimeout:30000,resubscribe:false});
   let tiene={};
   clientes.push(c);
   c.on('connect',()=>{
@@ -159,7 +160,8 @@ function conectar(url){
       // Espera los votos guardados antes de dejar votar; luego repone los que le falten a este servidor.
       setTimeout(()=>{
         if(!c.connected)return;
-        listo=true;
+        // RAPIDO no sabe qué se votó antes: con él solo, se votaría en una partida vieja.
+        if(url!==RAPIDO)listo=true;
         for(const k in S)if(tiene[k]!==S[k].t)manda(c,k);
         pintar();
       },1500);
@@ -268,7 +270,7 @@ function pintar(){
   if(camp!==antesC)$('campeones').innerHTML=antesC=camp;
   if(listo)ultimaPintada=r;
   $('aguja').style.transform=`rotate(${-84+168*votosDe(r).filter(x=>x!==undefined).length/N}deg)`;
-  $('red').textContent=conectados.size?(listo?'Conectado':'Buscando votos...'):listo?'Sin conexión. Los votos se mandan al volver.':avisoRed||'Conectando...';
+  $('red').textContent=listo?(conectados.size?'Conectado':'Sin conexión. Los votos se mandan al volver.'):avisoRed||(conectados.size?'Buscando votos...':'Conectando...');
 }
 
 document.addEventListener('click',async e=>{
@@ -288,8 +290,8 @@ document.addEventListener('click',async e=>{
 
 pintar();
 const mira=new ResizeObserver(rayar);mira.observe($('app'));
-BROKERS.forEach(conectar);
-setTimeout(()=>{avisoRed='No conecta. Revisa el internet o prueba con datos móviles.';pintar()},12000);
+[...GUARDAN,RAPIDO].forEach(conectar);
+setTimeout(()=>{avisoRed='No conecta. Revisa el internet o prueba con datos móviles.';pintar()},30000);
 }
 </script>
 </body>
